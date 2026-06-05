@@ -3,6 +3,14 @@ import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import Store from 'electron-store'
 import { spawn, ChildProcess } from 'child_process'
+import { autoUpdater } from 'electron-updater'
+import log from 'electron-log'
+
+// Auto-updater logging
+log.transports.file.level = 'info'
+autoUpdater.logger = log
+autoUpdater.autoDownload = true
+autoUpdater.autoInstallOnAppQuit = true
 
 // Persistent config store
 const store = new Store<NovaConfig>({
@@ -141,13 +149,33 @@ ipcMain.handle('nova:getState', () => isArmed)
 
 // ─── Python detector subprocess ──────────────────────────────────────────────
 
+/**
+ * Resolve the detector executable path.
+ *
+ * - Production: electron-builder copies build/detector/ → <resources>/detector/
+ *   so the standalone binary is at process.resourcesPath/detector/detector[.exe]
+ * - Dev: fall back to running the .py script directly with python3/python
+ */
+function resolveDetector(): { cmd: string; args: string[] } {
+  const exe = process.platform === 'win32' ? 'detector.exe' : 'detector'
+
+  if (!is.dev) {
+    const bundled = join(process.resourcesPath, 'detector', exe)
+    return { cmd: bundled, args: [] }
+  }
+
+  // Dev mode — run the Python script directly
+  const python = process.platform === 'win32' ? 'python' : 'python3'
+  const script = join(app.getAppPath(), 'src', 'python', 'detector.py')
+  return { cmd: python, args: [script] }
+}
+
 function startDetector(): void {
   const config = store.store
-  const pythonPath = process.platform === 'win32' ? 'python' : 'python3'
-  const scriptPath = join(app.getAppPath(), 'src/python/detector.py')
+  const { cmd, args } = resolveDetector()
 
   try {
-    detectorProcess = spawn(pythonPath, [scriptPath, '--config', JSON.stringify(config)], {
+    detectorProcess = spawn(cmd, [...args, '--config', JSON.stringify(config)], {
       stdio: ['pipe', 'pipe', 'pipe']
     })
 
@@ -188,6 +216,28 @@ function stopDetector(): void {
   }
 }
 
+// ─── Auto-updater IPC ─────────────────────────────────────────────────────────
+
+ipcMain.handle('updater:check', () => {
+  if (!is.dev) autoUpdater.checkForUpdates()
+})
+
+ipcMain.handle('updater:install', () => {
+  autoUpdater.quitAndInstall()
+})
+
+autoUpdater.on('update-available', (info) => {
+  mainWindow?.webContents.send('updater:available', info)
+})
+
+autoUpdater.on('update-downloaded', (info) => {
+  mainWindow?.webContents.send('updater:downloaded', info)
+})
+
+autoUpdater.on('error', (err) => {
+  log.error('AutoUpdater error:', err)
+})
+
 // ─── App lifecycle ────────────────────────────────────────────────────────────
 
 app.whenReady().then(() => {
@@ -196,6 +246,12 @@ app.whenReady().then(() => {
     optimizer.watchWindowShortcuts(window)
   })
   createWindow()
+
+  // Check for updates 5 seconds after launch (production only)
+  if (!is.dev) {
+    setTimeout(() => autoUpdater.checkForUpdates(), 5000)
+  }
+
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })

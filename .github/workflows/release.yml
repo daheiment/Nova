@@ -1,0 +1,104 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-detector:
+    name: Build Python detector (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Python deps + PyInstaller
+        run: |
+          pip install pyinstaller onnxruntime mss numpy pyautogui
+
+      - name: Build detector
+        run: python scripts/build-detector.py
+
+      - name: Upload detector artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: detector-${{ matrix.os }}
+          path: build/detector/
+          retention-days: 1
+
+  release:
+    name: Package & Release (${{ matrix.os }})
+    needs: build-detector
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: detector-windows-latest
+          - os: macos-latest
+            artifact: detector-macos-latest
+          - os: ubuntu-latest
+            artifact: detector-ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Download detector artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: build/detector/
+
+      - name: Make detector executable (Unix)
+        if: runner.os != 'Windows'
+        run: chmod +x build/detector/detector
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build & package (Windows)
+        if: runner.os == 'Windows'
+        run: npm run build:win
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build & package (macOS)
+        if: runner.os == 'macOS'
+        run: npm run build:mac
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      - name: Build & package (Linux)
+        if: runner.os == 'Linux'
+        run: npm run build:linux
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/**/*.{exe,dmg,AppImage}
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

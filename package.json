@@ -3,11 +3,103 @@
   "version": "1.0.0",
   "description": "Nova — premium game testing hub with neural vision aim assist controls",
   "main": "dist/main/index.js",
+  "author": {
+    "name": "daheiment",
+    "url": "https://github.com/daheiment"
+  },
+  "homepage": "https://github.com/daheiment/Nova",
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
+    "build:win": "npm run build && electron-builder --win",
+    "build:mac": "npm run build && electron-builder --mac",
+    "build:linux": "npm run build && electron-builder --linux",
+    "build:all": "npm run build && electron-builder --win --mac --linux",
+    "dist": "npm run build && electron-builder",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src --ext .ts,.tsx"
+    "lint": "eslint src --ext .ts,.tsx",
+    "postinstall": "electron-builder install-app-deps"
+  },
+  "build": {
+    "appId": "com.nova.app",
+    "productName": "Nova",
+    "copyright": "Copyright © 2025 daheiment",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "!dist/**/*.map"
+    ],
+    "extraResources": [
+      {
+        "from": "build/detector",
+        "to": "detector",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icons/icon.ico",
+      "artifactName": "Nova-Setup-${version}.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "installerIcon": "build/icons/icon.ico",
+      "uninstallerIcon": "build/icons/icon.ico",
+      "installerHeaderIcon": "build/icons/icon.ico",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Nova"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "icon": "build/icons/icon.icns",
+      "category": "public.app-category.utilities",
+      "artifactName": "Nova-${version}.dmg",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icons",
+      "category": "Utility",
+      "artifactName": "Nova-${version}.AppImage"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "daheiment",
+      "repo": "Nova"
+    }
   },
   "devDependencies": {
     "@electron-toolkit/tsconfig": "^2.0.0",
@@ -20,6 +112,7 @@
     "@vitejs/plugin-react": "^4.3.0",
     "autoprefixer": "^10.4.19",
     "electron": "^30.0.0",
+    "electron-builder": "^24.13.3",
     "electron-vite": "^2.3.0",
     "eslint": "^8.57.0",
     "postcss": "^8.4.38",
@@ -27,7 +120,9 @@
     "typescript": "^5.4.0"
   },
   "dependencies": {
+    "electron-log": "^5.4.4",
     "electron-store": "^8.2.0",
+    "electron-updater": "^6.3.0",
     "framer-motion": "^11.2.0",
     "lucide-react": "^0.378.0",
     "react": "^18.3.0",
