@@ -1,0 +1,8 @@
+mss>=9.0.1
+numpy>=1.26.0
+pyautogui>=0.9.54
+onnxruntime>=1.18.0
+# For GPU inference (optional — comment out if no NVIDIA GPU):
+# onnxruntime-gpu>=1.18.0
+# For faster screen capture on Windows (optional):
+# Pillow>=10.0.0
